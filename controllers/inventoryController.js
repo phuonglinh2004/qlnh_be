@@ -156,8 +156,22 @@ exports.importStock = async (req, res) => {
             [amount, newPrice, ingredient_id]
         );
 
+        // Tự động tạo phiếu nhập kho để đồng bộ với tab Lịch sử nhập kho
+        const totalCost = Number(amount) * Number(newPrice);
+        const userId = req.user?.id || 1;
+        const [poResult] = await connection.query(
+            'INSERT INTO purchase_orders (supplier_id, user_id, total_cost, note) VALUES (?, ?, ?, ?)',
+            [null, userId, totalCost, `Nhập thêm kho: ${ing[0].name}`]
+        );
+        const poId = poResult.insertId;
+
+        await connection.query(
+            'INSERT INTO purchase_order_items (po_id, ingredient_id, quantity, unit_price) VALUES (?, ?, ?, ?)',
+            [poId, ingredient_id, amount, newPrice]
+        );
+
         await connection.commit();
-        res.json({ message: 'Nhập kho thành công' });
+        res.json({ message: 'Nhập kho thành công', po_id: poId });
     } catch (error) {
         await connection.rollback();
         console.log("LỖI NHẬP KHO:", error);
@@ -232,6 +246,22 @@ exports.getAllSuppliers = async (req, res) => {
         res.json(rows);
     } catch (error) {
         res.status(500).json({ error: 'Lỗi lấy nhà cung cấp' });
+    }
+};
+
+// Thêm nhà cung cấp mới
+exports.createSupplier = async (req, res) => {
+    const { name, phone, address } = req.body;
+    if (!name) return res.status(400).json({ error: 'Tên nhà cung cấp không được để trống' });
+    try {
+        const [result] = await db.query(
+            'INSERT INTO suppliers (name, phone, address) VALUES (?, ?, ?)',
+            [name, phone || null, address || null]
+        );
+        res.json({ supplier_id: result.insertId, name, phone, address });
+    } catch (error) {
+        console.error("LỖI THÊM NCC:", error);
+        res.status(500).json({ error: 'Lỗi khi thêm nhà cung cấp' });
     }
 };
 
